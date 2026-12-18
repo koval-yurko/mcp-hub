@@ -19,7 +19,9 @@ async function freePort(): Promise<number> {
 }
 
 function runMain(env: Record<string, string>) {
-  const child = spawn(process.execPath, ["src/main.ts"], { env: { PATH: process.env.PATH ?? "", ...env } });
+  const child = spawn(process.execPath, ["src/main.ts"], {
+    env: { PATH: process.env.PATH ?? "", MCP_HUB_SERVERS_CONFIG: "test/fixtures/servers.config.ts", ...env },
+  });
   children.push(child);
   const out = { stdout: "", stderr: "" };
   child.stdout.on("data", (d) => (out.stdout += d));
@@ -37,6 +39,7 @@ test("starts, smoke client passes, listens on IPv4 loopback only", async () => {
   });
   await waitFor(() => out.stdout.includes("mcp-hub listening"), 10000);
   assert.ok(out.stdout.includes(`mcp-hub listening on http://127.0.0.1:${port}`));
+  assert.match(out.stdout, /config: /);
   assert.ok(!out.stdout.includes("smoke:") && !out.stdout.includes(hashKey(key)));
 
   const base = `http://127.0.0.1:${port}`;

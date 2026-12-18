@@ -1,11 +1,40 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { ServersConfig } from "./src/config.ts";
 
-// M1: two dummy servers. M3 and M4 replace them with the real ones.
-const dummy = (name: string) => ({
-  command: process.execPath,
-  args: ["test/fixtures/dummy-server.ts", name],
-  env: [],
-  allowedTools: ["echo"],
-});
-
-export default { alpha: dummy("alpha"), beta: dummy("beta") } satisfies ServersConfig;
+export default {
+  // mcp-email-server, read-only. Safety settings live here, not in .env (PRD 7.1).
+  email: {
+    command: "uvx",
+    args: ["mcp-email-server@1.20.4", "stdio"],
+    env: [
+      "MCP_EMAIL_SERVER_ACCOUNT_NAME",
+      "MCP_EMAIL_SERVER_FULL_NAME",
+      "MCP_EMAIL_SERVER_EMAIL_ADDRESS",
+      "MCP_EMAIL_SERVER_USER_NAME",
+      "MCP_EMAIL_SERVER_PASSWORD",
+      "MCP_EMAIL_SERVER_IMAP_HOST",
+      "MCP_EMAIL_SERVER_IMAP_PORT",
+      "MCP_EMAIL_SERVER_IMAP_SSL",
+    ],
+    fixedEnv: {
+      MCP_EMAIL_SERVER_ALLOWED_MUTATIONS: "",
+      MCP_EMAIL_SERVER_ACCOUNT_ALLOWED_MUTATIONS: "",
+      MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_CONTENT: "true",
+      MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_DOWNLOAD: "false",
+      MCP_EMAIL_SERVER_ALLOW_PROTOCOL_COMMANDS: "false",
+      MCP_EMAIL_SERVER_LOG_LEVEL: "WARNING",
+      MCP_EMAIL_SERVER_CONFIG_PATH: join(homedir(), "mcp-hub-data/mcp-email-server/config.toml"),
+    },
+    forceArgs: { get_emails_content: { mark_as_read: false } },
+    allowedTools: [
+      "list_available_accounts",
+      "list_mailboxes",
+      "list_email_tags",
+      "list_emails_metadata",
+      "get_emails_content",
+      "get_attachment_content",
+    ],
+    stderrKeep: "WARNING|ERROR|CRITICAL",
+  },
+} satisfies ServersConfig;

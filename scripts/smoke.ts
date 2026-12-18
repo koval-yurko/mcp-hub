@@ -4,12 +4,13 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 const base = process.argv[2];
 const key = process.env.MCP_HUB_KEY;
 if (!base || !key) {
-  console.error("usage: MCP_HUB_KEY=<key> npm run smoke -- <baseUrl>");
+  console.error("usage: MCP_HUB_KEY=<key> npm run smoke -- <baseUrl> [path ...]");
   process.exit(2);
 }
 
 let failed = false;
-for (const path of ["alpha", "beta"]) {
+const paths = process.argv.length > 3 ? process.argv.slice(3) : ["alpha", "beta"];
+for (const path of paths) {
   const client = new Client({ name: "smoke", version: "0" });
   try {
     await client.connect(
@@ -18,9 +19,10 @@ for (const path of ["alpha", "beta"]) {
       }),
     );
     const { tools } = await client.listTools();
-    if (!tools.some((t) => t.name === "echo")) throw new Error("echo tool missing");
-    const r = await client.callTool({ name: "echo", arguments: { text: "smoke" } });
-    if (r.isError) throw new Error("echo returned an error");
+    if (tools.some((t) => t.name === "echo")) {
+      const r = await client.callTool({ name: "echo", arguments: { text: "smoke" } });
+      if (r.isError) throw new Error("echo returned an error");
+    }
     console.log(`${path}: ok (${tools.length} tools)`);
   } catch (e) {
     failed = true;

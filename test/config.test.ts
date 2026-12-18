@@ -32,3 +32,9 @@ test("validateServers reports bad names and missing env vars", () => {
   assert.match(validateServers({ Alpha: ok }, { X_SECRET: "1" })[0], /name/);
   assert.match(validateServers({ alpha: ok }, {})[0], /X_SECRET/);
 });
+
+test("validateServers does not require fixedEnv names in env and rejects a bad stderrKeep", () => {
+  const ok = { command: "node", args: [], env: [], allowedTools: ["echo"], fixedEnv: { X: "" } };
+  assert.deepEqual(validateServers({ alpha: ok }, {}), []);
+  assert.match(validateServers({ alpha: { ...ok, stderrKeep: "(" } }, {})[0], /stderrKeep/);
+});

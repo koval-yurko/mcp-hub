@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpError, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { createApp, type Route } from "../src/app.ts";
+import type { CallLogEntry } from "../src/proxy.ts";
 import { startTestHub, waitFor, text, TEST_ALLOWED } from "./helpers.ts";
 
 let hub: Awaited<ReturnType<typeof startTestHub>>;
@@ -41,7 +42,7 @@ const post = (url: string, headers: Record<string, string> = {}, body = initBody
 test("FR-1: each path lists only its own server's allowed tools", async () => {
   const alpha = await connect("alpha");
   const names = (await alpha.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["calls", "crash", "echo", "env_keys"]);
+  assert.deepEqual(names, ["args", "calls", "crash", "echo", "env_keys"]);
   assert.equal(text((await alpha.callTool({ name: "echo", arguments: { text: "x" } })) as CallToolResult), "alpha: x");
   const beta = await connect("beta");
   assert.equal(text((await beta.callTool({ name: "echo", arguments: { text: "x" } })) as CallToolResult), "beta: x");
@@ -130,3 +131,64 @@ test("GET and DELETE return 405 with a JSON-RPC error body", async () => {
     assert.equal(body.error.code, -32000);
   }
 });
+
+async function withLogHub(fn: (h: typeof hub, entries: CallLogEntry[]) => Promise<void>): Promise<void> {
+  const entries: CallLogEntry[] = [];
+  const h = await startTestHub({ logCall: (e) => entries.push(e), forceArgs: { alpha: { args: { mark_as_read: false } } } });
+  try {
+    await fn(h, entries);
+  } finally {
+    await h.close();
+  }
+}
+
+test("forceArgs override caller args", () =>
+  withLogHub(async (h) => {
+    const alpha = await connect("alpha", h.keys.all, h.baseUrl);
+    const r = (await alpha.callTool({ name: "args", arguments: { mark_as_read: true, x: 1 } })) as CallToolResult;
+    assert.deepEqual(JSON.parse(text(r)), { mark_as_read: false, x: 1 });
+    const beta = await connect("beta", h.keys.all, h.baseUrl);
+    const rb = (await beta.callTool({ name: "args", arguments: { mark_as_read: true } })) as CallToolResult;
+    assert.deepEqual(JSON.parse(text(rb)), { mark_as_read: true });
+  }));
+
+test("one log line per call with key name, no argument values", () =>
+  withLogHub(async (h, entries) => {
+    const alpha = await connect("alpha", h.keys.alphaOnly, h.baseUrl);
+    await alpha.callTool({ name: "echo", arguments: { text: "SECRET-TEXT-123" } });
+    assert.equal(entries.length, 1);
+    const [e] = entries;
+    assert.deepEqual(Object.keys(e!).sort(), ["key", "ms", "path", "result", "time", "tool"]);
+    assert.equal(e!.path, "alpha");
+    assert.equal(e!.tool, "echo");
+    assert.equal(e!.key, "alpha-only");
+    assert.equal(e!.result, "ok");
+    assert.equal(typeof e!.ms, "number");
+    assert.equal(new Date(e!.time).toISOString(), e!.time);
+    assert.ok(!JSON.stringify(entries).includes("SECRET-TEXT-123"));
+    assert.ok(!JSON.stringify(entries).includes(h.keys.alphaOnly));
+  }));
+
+test("blocked, unavailable and error calls are logged with their result", () =>
+  withLogHub(async (h, entries) => {
+    const alpha = await connect("alpha", h.keys.all, h.baseUrl);
+    await alpha.callTool({ name: "write_thing", arguments: {} }).catch(() => {});
+    const r = (await alpha.callTool({ name: "nope", arguments: {} })) as CallToolResult;
+    assert.equal(r.isError, true);
+    const up = h.upstreams.get("alpha")!;
+    await alpha.callTool({ name: "crash", arguments: {} }).catch(() => {});
+    await waitFor(() => up.state !== "up");
+    await alpha.callTool({ name: "echo", arguments: { text: "x" } }).catch(() => {});
+    // the crash call itself may end as "error" or "unavailable" depending on timing
+    assert.deepEqual(
+      entries.filter((e) => e.tool !== "crash").map((e) => [e.tool, e.result]),
+      [["write_thing", "blocked"], ["nope", "error"], ["echo", "unavailable"]],
+    );
+  }));
+
+test("tools/list is not logged", () =>
+  withLogHub(async (h, entries) => {
+    const alpha = await connect("alpha", h.keys.all, h.baseUrl);
+    await alpha.listTools();
+    assert.equal(entries.length, 0);
+  }));

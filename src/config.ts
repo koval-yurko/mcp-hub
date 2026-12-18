@@ -6,6 +6,9 @@ export interface ServerConfig {
   env: string[];
   allowedTools: string[];
   cwd?: string;
+  fixedEnv?: Record<string, string>;
+  forceArgs?: Record<string, Record<string, unknown>>;
+  stderrKeep?: string; // RegExp source
 }
 export type ServersConfig = Record<string, ServerConfig>;
 export interface ApiKey {
@@ -48,6 +51,9 @@ export function validateServers(servers: ServersConfig, env: NodeJS.ProcessEnv):
     if (s.allowedTools.length === 0) problems.push(`server "${name}": allowedTools is empty`);
     for (const v of s.env) {
       if (!env[v]) problems.push(`server "${name}": env var ${v} is not set`);
+    }
+    if (s.stderrKeep !== undefined) {
+      try { new RegExp(s.stderrKeep); } catch { problems.push(`server "${name}": stderrKeep is not a valid pattern`); }
     }
   }
   return problems;

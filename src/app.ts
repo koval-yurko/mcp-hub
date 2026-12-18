@@ -2,12 +2,13 @@ import http from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { authenticate } from "./auth.ts";
 import type { ApiKey } from "./config.ts";
-import { createProxyServer } from "./proxy.ts";
+import { createProxyServer, type CallLogEntry } from "./proxy.ts";
 import type { Upstream } from "./upstream.ts";
 
 export interface Route {
   upstream: Upstream;
   allowedTools: string[];
+  forceArgs?: Record<string, Record<string, unknown>>;
 }
 
 const PATH_RE = /^\/([a-z0-9-]+)\/mcp$/;
@@ -16,7 +17,12 @@ function json(res: http.ServerResponse, status: number, body: unknown, headers: 
   res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
 }
 
-export function createApp(opts: { routes: Map<string, Route>; keys: ApiKey[] }): http.Server {
+const stdoutLog = (e: CallLogEntry): void => {
+  process.stdout.write(JSON.stringify(e) + "\n");
+};
+
+export function createApp(opts: { routes: Map<string, Route>; keys: ApiKey[]; logCall?: (e: CallLogEntry) => void }): http.Server {
+  const logCall = opts.logCall ?? stdoutLog;
   return http.createServer(async (req, res) => {
     try {
       const name = PATH_RE.exec(new URL(req.url ?? "/", "http://x").pathname)?.[1];
@@ -34,7 +40,11 @@ export function createApp(opts: { routes: Map<string, Route>; keys: ApiKey[] }):
         return json(res, 405, { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null });
       }
 
-      const server = createProxyServer(name, route.upstream, route.allowedTools);
+      const server = createProxyServer(name, route.upstream, route.allowedTools, {
+        keyName: auth.keyName,
+        forceArgs: route.forceArgs,
+        logCall,
+      });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => {
         void server.close().catch(() => {});

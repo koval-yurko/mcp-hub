@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { Upstream, UpstreamUnavailableError } from "../src/upstream.ts";
+import { Upstream, UpstreamUnavailableError, childEnv } from "../src/upstream.ts";
 import type { ServerConfig } from "../src/config.ts";
 import { waitFor, text } from "./helpers.ts";
 
@@ -65,4 +65,53 @@ test("bad command stays down, other upstream unaffected", async () => {
   assert.equal(bad.state, "down");
   await assert.rejects(bad.callTool("echo", {}), UpstreamUnavailableError);
   assert.equal(text(await good.callTool("echo", { text: "ok" })), "alpha: ok");
+});
+
+test("fixedEnv wins over source env and allows empty values", () => {
+  const c = { command: "x", args: [], env: ["A", "MUTATIONS"], allowedTools: ["t"],
+    fixedEnv: { MUTATIONS: "", LEVEL: "WARNING" } };
+  assert.deepEqual(childEnv(c, { A: "1", MUTATIONS: "send", OTHER: "2" }),
+    { A: "1", MUTATIONS: "", LEVEL: "WARNING" });
+});
+
+test("child process receives an empty fixedEnv value", async () => {
+  const u = make("alpha", { ...cfg("alpha"), fixedEnv: { EMPTY_ONE: "" } });
+  await waitFor(() => u.state === "up");
+  const names: string[] = JSON.parse(text(await u.callTool("env_keys", {})));
+  assert.ok(names.includes("EMPTY_ONE"));
+});
+
+const withArgs = (name: string, ...flags: string[]): ServerConfig => {
+  const c = cfg(name);
+  return { ...c, args: [...c.args, ...flags] };
+};
+
+test("listTools follows nextCursor", async () => {
+  const u = make("alpha", withArgs("alpha", "--paged"));
+  await waitFor(() => u.state === "up");
+  assert.deepEqual((await u.listTools()).map((t) => t.name),
+    ["echo", "env_keys", "calls", "crash", "args", "write_thing"]);
+});
+
+test("paging stops after 20 pages", async () => {
+  const u = make("alpha", withArgs("alpha", "--loop-cursor"));
+  await waitFor(() => u.state === "up");
+  await assert.rejects(u.listTools(), /paging did not end/);
+});
+
+test("stderrKeep forwards only matching lines, cut to 300 chars", async () => {
+  const lines: string[] = [];
+  const u = make("alpha", { ...withArgs("alpha", "--noisy"), stderrKeep: "WARNING|ERROR" }, { stderrWrite: (l) => lines.push(l) });
+  await waitFor(() => u.state === "up" && lines.length >= 2);
+  assert.ok(lines.includes("[alpha] WARNING keep me"));
+  assert.ok(!lines.some((l) => l.includes("secret subject")));
+  const err = lines.find((l) => l.startsWith("[alpha] ERROR"))!;
+  assert.ok(err.length <= 300 + "[alpha] ".length);
+});
+
+test("without stderrKeep all lines are forwarded", async () => {
+  const lines: string[] = [];
+  const u = make("alpha", withArgs("alpha", "--noisy"), { stderrWrite: (l) => lines.push(l) });
+  await waitFor(() => lines.length >= 3);
+  assert.equal(lines.length, 3);
 });

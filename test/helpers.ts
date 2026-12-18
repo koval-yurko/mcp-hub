@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { createApp, type Route } from "../src/app.ts";
+import type { CallLogEntry } from "../src/proxy.ts";
 import { hashKey } from "../src/config.ts";
 import { Upstream } from "../src/upstream.ts";
 
@@ -18,9 +19,13 @@ export function text(result: CallToolResult): string {
   return c?.text ?? "";
 }
 
-export const TEST_ALLOWED = ["echo", "env_keys", "calls", "crash"];
+// "nope" is allowed but unknown to the dummy, so it returns isError
+export const TEST_ALLOWED = ["echo", "env_keys", "calls", "crash", "args", "nope"];
 
-export async function startTestHub(): Promise<{
+export async function startTestHub(opts: {
+  logCall?: (e: CallLogEntry) => void;
+  forceArgs?: Record<string, Route["forceArgs"]>;
+} = {}): Promise<{
   baseUrl: string;
   keys: { all: string; alphaOnly: string };
   upstreams: Map<string, Upstream>;
@@ -36,11 +41,12 @@ export async function startTestHub(): Promise<{
     );
     u.start();
     upstreams.set(name, u);
-    routes.set(name, { upstream: u, allowedTools: TEST_ALLOWED });
+    routes.set(name, { upstream: u, allowedTools: TEST_ALLOWED, forceArgs: opts.forceArgs?.[name] });
   }
   const keys = { all: randomBytes(32).toString("hex"), alphaOnly: randomBytes(32).toString("hex") };
   const server = createApp({
     routes,
+    logCall: opts.logCall ?? (() => {}),
     keys: [
       { name: "all", hash: hashKey(keys.all), paths: ["alpha", "beta"] },
       { name: "alpha-only", hash: hashKey(keys.alphaOnly), paths: ["alpha"] },

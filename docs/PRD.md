@@ -140,21 +140,18 @@ Each requirement has an acceptance check. A check marked "test" needs an automat
 
 Requirements:
 
-- **EM-1.** Set `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` to empty.
-- **EM-2.** The app allowlist contains only tools that read, plus the attachment download tool (EM-4). The builder takes the tool list from the pinned version and checks each tool in the code. **[Builder]**
-- **EM-3.** Reading a message must not mark it as read. The builder checks that the server fetches with `BODY.PEEK` or opens the mailbox read-only. If it does not, the builder patches the pinned copy or picks another server. This matters because the mailbox is the owner's real mailbox.
-- **EM-4.** Attachment downloads are allowed, into 1 sandbox folder only. **[Owner]** Rules **[Call]**:
-  - The folder is `~/mcp-hub-data/attachments/`, outside the repo. The app does not serve files from it.
-  - The app rejects a download path outside this folder. It checks the resolved path, so `..` and symlinks cannot escape.
-  - 1 file is at most 25 MB. The folder is at most 500 MB.
-  - A daily job deletes files older than 7 days.
-  - The app never opens or runs a downloaded file.
+- **EM-1.** Set `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` and `MCP_EMAIL_SERVER_ACCOUNT_ALLOWED_MUTATIONS` to an empty value in `fixedEnv` (the per-account value overrides the global one) in `servers.config.ts`. In version 1.20.4, an unset variable means all mutations (`draft, organize, delete, send, append`). Only a set, empty value means none. A blocked mutation returns `Mutation class '<grant>' is not allowed for this account`.
+- **EM-2.** The app allowlist has 6 tools: `list_available_accounts`, `list_mailboxes`, `list_email_tags`, `list_emails_metadata`, `get_emails_content` and `get_attachment_content`. The builder took the list from the pinned version and checked each tool in the code. **[Builder]**
+- **EM-3.** Reading a message must not mark it as read. Version 1.20.4 fetches bodies with `BODY.PEEK[]`. The app also forces `mark_as_read: false` on `get_emails_content`. This matters because the mailbox is the owner's real mailbox.
+- **EM-4.** Attachments are read only through `get_attachment_content`. No attachment is written to the Mac's disk. `download_attachment` is blocked. **[Owner]**
+
+  The email server still writes 2 other files. An unfiltered `list_emails_metadata` call builds a SQLite metadata index (subject and sender per message) at `~/mcp-hub-data/mcp-email-server/db.sqlite3`. A `get_emails_content` result larger than 8 MB goes to `$TMPDIR/mcp-email-server-results-*` until the child exits. `db.sqlite3` is a mail metadata cache and is safe to delete. M5 decides cleanup and backup.
 
 Acceptance (M3):
 
 1. From Claude, list and read 1 message. Then check in the ukr.net web UI that the message is still unread and nothing moved.
 2. A call to each blocked tool returns an error.
-3. Download 1 attachment. It lands in the sandbox folder. A download with a path outside the folder fails.
+3. Read 1 attachment through `get_attachment_content`.
 
 ### 7.2 Medium server
 
@@ -243,12 +240,21 @@ Steps marked (owner) need the owner's accounts or `sudo`. The builder writes a s
 | M5 | Operations | LaunchDaemons, sleep setting (owner), logs, `/healthz` and the section 9 restart check pass. |
 | M6 | Extension test | FR-9 passes with a third server. The builder picks the server. |
 
+M2 result (email part, run 2026-12-18 with `node --env-file=.env scripts/email-check.ts`, owner approved):
+
+- The server lists 6 tools.
+- Unread count is 4 before and 4 after the read. The message is still unread.
+- The read returns 582 body characters.
+- The newest unread message has no attachment. The attachment read is checked in M3 runbook step 8.
+- A mutation call is blocked.
+- The server prints 0 warnings. The script exits with code 0 and leaves no email server process.
+
 ## 13. Success criteria for v1
 
 1. Both paths work from Claude under `mcp.kovalchuk.win`.
 2. Requests without a key, with an unknown key, or with a revoked key are rejected.
 3. No tool that changes the mailbox or the Medium account can be called. Reading mail does not mark it as read.
-4. Attachments land only in the sandbox folder.
+4. No attachment is written to the Mac's disk.
 5. A crash in 1 child does not stop the other server.
 6. Adding a stdio MCP server needs a config entry and secrets, with no new proxy code.
 7. After a restart with `fdesetup authrestart`, the service is back without a login.
@@ -259,7 +265,6 @@ Steps marked (owner) need the owner's accounts or `sudo`. The builder writes a s
 |---|---|---|
 | The Claude static header option does not work as documented | No Claude access | Check first in M1 (section 8). |
 | A leaked API key gives access to the real mailbox | Private mail exposed | Hashed keys, paths for each key, fast revoke, read-only tools. |
-| A harmful attachment lands on the Mac | Malware on the host | Sandbox folder, size limits, cleanup, the app never opens files. |
 | Mac loses power or network | Service offline | Accept downtime. FileVault limit in section 9. |
 | Medium changes its undocumented endpoints | Medium path stops | Pinned version. Server stays replaceable (alternative: `ZhgChgLi/mcp-medium-reader`). |
 | Use conflicts with Medium's terms | Account restrictions | Owner reviews the terms before M4. |

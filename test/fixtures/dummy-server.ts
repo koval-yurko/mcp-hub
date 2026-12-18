@@ -10,11 +10,23 @@ const tools = [
   { name: "env_keys", description: "env var names", inputSchema: obj },
   { name: "calls", description: "tool names received", inputSchema: obj },
   { name: "crash", description: "exit 1", inputSchema: obj },
+  { name: "args", description: "arguments as JSON", inputSchema: obj },
   { name: "write_thing", description: "stand-in write tool", inputSchema: obj },
 ];
 
 const server = new Server({ name, version: "0" }, { capabilities: { tools: {} } });
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
+if (process.argv.includes("--noisy")) {
+  console.error("WARNING keep me");
+  console.error("INFO secret subject line");
+  console.error("ERROR " + "x".repeat(1000));
+}
+server.setRequestHandler(ListToolsRequestSchema, async (req) => {
+  if (process.argv.includes("--loop-cursor")) return { tools, nextCursor: "again" };
+  if (process.argv.includes("--paged")) {
+    return req.params?.cursor === "p2" ? { tools: tools.slice(3) } : { tools: tools.slice(0, 3), nextCursor: "p2" };
+  }
+  return { tools };
+});
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const tool = req.params.name;
   received.push(tool);
@@ -24,6 +36,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     case "env_keys": return reply(JSON.stringify(Object.keys(process.env)));
     case "calls": return reply(JSON.stringify(received));
     case "crash": process.exit(1);
+    case "args": return reply(JSON.stringify(req.params.arguments ?? {}));
     case "write_thing": return reply("written");
     default: return { ...reply(`unknown tool ${tool}`), isError: true };
   }

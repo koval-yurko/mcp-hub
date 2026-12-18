@@ -1,7 +1,13 @@
-import { parseApiKeys, validateServers, type ApiKey } from "./config.ts";
+import { parseApiKeys, validateServers, type ApiKey, type ServerConfig, type ServersConfig } from "./config.ts";
 import { Upstream } from "./upstream.ts";
 import { createApp, type Route } from "./app.ts";
-import servers from "../servers.config.ts";
+import { relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// MCP_HUB_SERVERS_CONFIG: absolute or repo-root-relative path; tests point it at a dummy config.
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+const configPath = resolve(repoRoot, process.env.MCP_HUB_SERVERS_CONFIG || "servers.config.ts");
+const servers = ((await import(pathToFileURL(configPath).href)) as { default: ServersConfig }).default;
 
 const fail = (lines: string[]): never => {
   for (const l of lines) console.error(l);
@@ -24,11 +30,11 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) fail(["mcp-hub: invalid
 
 const upstreams: Upstream[] = [];
 const routes = new Map<string, Route>();
-for (const [name, config] of Object.entries(servers)) {
+for (const [name, config] of Object.entries<ServerConfig>(servers)) {
   const upstream = new Upstream(name, config);
   upstream.start();
   upstreams.push(upstream);
-  routes.set(name, { upstream, allowedTools: config.allowedTools });
+  routes.set(name, { upstream, allowedTools: config.allowedTools, forceArgs: config.forceArgs });
 }
 
 const server = createApp({ routes, keys });
@@ -39,7 +45,7 @@ server.on("error", async (err) => {
 });
 server.listen(port, host, () => {
   const paths = [...routes.keys()].map((n) => `/${n}/mcp`).join(", ");
-  console.log(`mcp-hub listening on http://${host}:${port} (paths: ${paths}; keys: ${keys.length})`);
+  console.log(`mcp-hub listening on http://${host}:${port} (paths: ${paths}; keys: ${keys.length}; config: ${relative(repoRoot, configPath) || configPath})`);
 });
 
 const shutdown = async () => {

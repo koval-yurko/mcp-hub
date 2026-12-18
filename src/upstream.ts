@@ -15,6 +15,7 @@ export function childEnv(config: ServerConfig, source: NodeJS.ProcessEnv): Recor
     const v = source[k];
     if (v !== undefined) out[k] = v;
   }
+  Object.assign(out, config.fixedEnv);
   return out;
 }
 
@@ -27,16 +28,18 @@ export class Upstream {
   readonly config: ServerConfig;
   #delays: number[];
   #env: NodeJS.ProcessEnv;
+  #stderrWrite: (line: string) => void;
 
   constructor(
     name: string,
     config: ServerConfig,
-    opts: { restartDelaysMs?: number[]; env?: NodeJS.ProcessEnv } = {},
+    opts: { restartDelaysMs?: number[]; env?: NodeJS.ProcessEnv; stderrWrite?: (line: string) => void } = {},
   ) {
     this.name = name;
     this.config = config;
     this.#delays = opts.restartDelaysMs?.length ? opts.restartDelaysMs : DEFAULT_DELAYS;
     this.#env = opts.env ?? process.env;
+    this.#stderrWrite = opts.stderrWrite ?? ((l) => console.error(l));
   }
 
   start(): void {
@@ -55,8 +58,12 @@ export class Upstream {
           cwd: this.config.cwd,
           stderr: "pipe",
         });
+        const keep = this.config.stderrKeep ? new RegExp(this.config.stderrKeep) : undefined;
         if (transport.stderr) {
-          createInterface({ input: transport.stderr as unknown as NodeJS.ReadableStream }).on("line", (l) => console.error(`[${this.name}] ${l}`));
+          createInterface({ input: transport.stderr as unknown as NodeJS.ReadableStream }).on("line", (l) => {
+            if (keep && !keep.test(l)) return;
+            this.#stderrWrite(`[${this.name}] ${l.slice(0, 300)}`);
+          });
         }
         const client = new Client({ name: "mcp-hub", version: "0" });
         const closed = new Promise<void>((r) => { client.onclose = () => r(); });
@@ -87,7 +94,15 @@ export class Upstream {
   }
 
   async listTools(): Promise<Tool[]> {
-    return (await this.#up().listTools()).tools;
+    const tools: Tool[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const r = await this.#up().listTools(cursor ? { cursor } : undefined);
+      tools.push(...r.tools);
+      if (!r.nextCursor) return tools;
+      cursor = r.nextCursor;
+    }
+    throw new Error(`server ${this.name}: tools/list paging did not end`);
   }
 
   async callTool(name: string, args: Record<string, unknown> | undefined): Promise<CallToolResult> {
