@@ -1,0 +1,53 @@
+import http from "node:http";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { authenticate } from "./auth.ts";
+import type { ApiKey } from "./config.ts";
+import { createProxyServer } from "./proxy.ts";
+import type { Upstream } from "./upstream.ts";
+
+export interface Route {
+  upstream: Upstream;
+  allowedTools: string[];
+}
+
+const PATH_RE = /^\/([a-z0-9-]+)\/mcp$/;
+
+function json(res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
+}
+
+export function createApp(opts: { routes: Map<string, Route>; keys: ApiKey[] }): http.Server {
+  return http.createServer(async (req, res) => {
+    try {
+      const name = PATH_RE.exec(new URL(req.url ?? "/", "http://x").pathname)?.[1];
+      const route = name ? opts.routes.get(name) : undefined;
+      if (!name || !route) return json(res, 404, { error: "not found" });
+
+      const auth = authenticate(req.headers.authorization, name, opts.keys);
+      if (!auth.ok) {
+        return json(res, auth.status, { error: auth.status === 401 ? "unauthorized" : "forbidden" }, {
+          "www-authenticate": 'Bearer realm="mcp-hub"',
+        });
+      }
+
+      if (req.method !== "POST") {
+        return json(res, 405, { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null });
+      }
+
+      const server = createProxyServer(name, route.upstream, route.allowedTools);
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      res.on("close", () => {
+        void server.close().catch(() => {});
+      });
+      await server.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch (e) {
+      console.error(`request failed: ${(e as Error).message}`);
+      if (!res.headersSent) {
+        json(res, 500, { jsonrpc: "2.0", error: { code: -32603, message: "Internal server error" }, id: null });
+      } else {
+        res.end();
+      }
+    }
+  });
+}

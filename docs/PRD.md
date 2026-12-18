@@ -16,9 +16,9 @@ Labels in this document:
 mcp-hub is a self-hosted service. It puts several MCP servers behind **1 public HTTPS host**, with **1 path for each server**. The first 2 servers are ukr.net email and Medium. More servers come later.
 
 ```
-https://mcp.kovalchuk.work/email/mcp
-https://mcp.kovalchuk.work/medium/mcp
-https://mcp.kovalchuk.work/<next>/mcp
+https://mcp.kovalchuk.win/email/mcp
+https://mcp.kovalchuk.win/medium/mcp
+https://mcp.kovalchuk.win/<next>/mcp
 ```
 
 The service runs on the owner's MacBook. A Cloudflare Tunnel makes it public. Every client uses a static API key. **[Owner]**
@@ -189,7 +189,7 @@ Acceptance (M4): from Claude, read 1 member-only post in full, from the Mac's re
 | Topic | Requirement |
 |---|---|
 | Host | The owner's MacBook, always at home, lid open, on power. **[Owner]** |
-| Public access | Named Cloudflare Tunnel, `mcp.kovalchuk.work` to `127.0.0.1:<port>`. The `kovalchuk.work` zone is on the owner's Cloudflare account. **[Owner]** |
+| Public access | The existing dashboard-managed Cloudflare Tunnel on the Mac (system service `com.cloudflare.cloudflared`), public hostname `mcp.kovalchuk.win` to `http://127.0.0.1:<port>`. The `kovalchuk.win` zone is on the owner's Cloudflare account. **[Owner]** |
 | Start after restart | The app and `cloudflared` run as **LaunchDaemons** with a `UserName` key. They start at boot, before login, and launchd restarts them if they exit (`KeepAlive`). **[Call]** |
 | Sleep | No system sleep while on power (`pmset -c sleep 0`, or an equal setting). The display may sleep. **[Call]** |
 | Secrets | `.env` file, mode `600`, outside git. `.env.example` is committed. |
@@ -245,7 +245,7 @@ Steps marked (owner) need the owner's accounts or `sudo`. The builder writes a s
 
 ## 13. Success criteria for v1
 
-1. Both paths work from Claude under `mcp.kovalchuk.work`.
+1. Both paths work from Claude under `mcp.kovalchuk.win`.
 2. Requests without a key, with an unknown key, or with a revoked key are rejected.
 3. No tool that changes the mailbox or the Medium account can be called. Reading mail does not mark it as read.
 4. Attachments land only in the sandbox folder.
@@ -285,7 +285,7 @@ Steps marked (owner) need the owner's accounts or `sudo`. The builder writes a s
 | 1 | Existing or new mailbox? | Existing mailbox. [Owner] |
 | 2 | Which Medium features matter most? | All read tools. Priority in section 7.2. [Call] |
 | 3 | Is Kubernetes the final target? | No. MacBook with Cloudflare Tunnel. [Owner] |
-| 4 | Public hostname? | `mcp.kovalchuk.work`. [Owner] |
+| 4 | Public hostname? | `mcp.kovalchuk.win`. [Owner] |
 | 5 | How do agents log in without a browser? | Static API key for each agent. [Owner] |
 | 6 | Process or container isolation? | Process level in v1. [Owner] |
 | 7 | Log tool calls? Keep email out of logs? | Metadata only. Section 11. [Call] |
