@@ -8,10 +8,10 @@ Never put a key, a hash, an email address or mail content in this file.
 
 ## Steps
 
-1. (owner) In `.env`, change the paths of the `claude` key entry from `alpha,beta` to `email`. The key itself does not change. Do the same for `agent-smoke`. This is required, because step 4 needs it.
+1. (owner) Replace the M1 keys. Run `npm run keys -- remove claude` and `npm run keys -- remove agent-smoke`. Then run `npm run keys -- add claude-email email` and `npm run keys -- add smoke-email email`. Each `add` shows its key 1 time: paste the `claude-email` key into the Claude connector in step 5, and use the `smoke-email` key in step 4. This step is required.
 2. (builder) Run `npm start`. Expect `paths: /email/mcp`.
 3. (builder) Outside check: `curl -s -o /dev/null -w "%{http_code}" -X POST https://mcp.kovalchuk.win/email/mcp` prints `401`.
-4. (builder) Run `MCP_HUB_KEY=<agent-smoke key> npm run smoke -- https://mcp.kovalchuk.win email`. Expect `email: ok (6 tools)`.
+4. (builder) Run `MCP_HUB_KEY=<smoke-email key> npm run smoke -- https://mcp.kovalchuk.win email`. Expect `email: ok (6 tools)`.
 5. (owner) In Claude, remove the `alpha` and `beta` connectors. Add `https://mcp.kovalchuk.win/email/mcp` with the same static header.
 6. (owner) In a new chat, ask Claude to list the 3 newest unread emails and read 1. Then check in the ukr.net web UI that it is still unread and nothing moved.
 7. (builder) Run `ls -la ~/mcp-hub-data/mcp-email-server/` and record which files exist (names only).
