@@ -197,7 +197,28 @@ npm start
 
 Expect: `mcp-hub listening on http://127.0.0.1:8787 (paths: /email/mcp; keys: N; config: servers.config.ts)`.
 
-The app runs only while this terminal runs. An automatic start at boot (launchd) comes in M5.
+The app runs only while this terminal runs. To start it at boot, see [Run as a service](#run-as-a-service).
+
+### Run as a service
+
+Stop any `npm start` in a terminal first. Both use port 8787.
+
+```bash
+# install: the app starts at boot and restarts if it exits
+sudo "$(command -v node)" scripts/service.ts install
+
+# uninstall: logs stay
+sudo "$(command -v node)" scripts/service.ts uninstall
+
+# status
+curl -s http://127.0.0.1:8787/healthz
+launchctl print system/com.kovalchuk.mcp-hub | head
+
+# logs
+tail -f ~/Library/Logs/mcp-hub/mcp-hub.log
+```
+
+Run `install` again after a Node upgrade. The service stores the path of `node`. The full check list is in `docs/runbooks/m5-operations.md`.
 
 ### Check from outside
 
@@ -229,8 +250,8 @@ Give each agent its own key, with only the paths it needs.
 
 ### Data on disk
 
-The email server keeps a mail metadata cache (subjects and senders) in `~/mcp-hub-data/mcp-email-server/db.sqlite3`.
-It is safe to delete when the app is stopped.
+The email server keeps a mail metadata cache (subjects and senders) in the OS temp folder (`/tmp/mcp-hub/mcp-email-server/` under the service).
+The cache is gone after a reboot. It is also safe to delete when the app is stopped.
 Attachments are never written to disk.
 
 ## Add a server

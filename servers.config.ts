@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServersConfig } from "./src/config.ts";
@@ -26,7 +26,7 @@ export default {
       MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_DOWNLOAD: "false",
       MCP_EMAIL_SERVER_ALLOW_PROTOCOL_COMMANDS: "false",
       MCP_EMAIL_SERVER_LOG_LEVEL: "WARNING",
-      MCP_EMAIL_SERVER_CONFIG_PATH: join(homedir(), "mcp-hub-data/mcp-email-server/config.toml"),
+      MCP_EMAIL_SERVER_CONFIG_PATH: join(tmpdir(), "mcp-hub/mcp-email-server/config.toml"),
     },
     forceArgs: { get_emails_content: { mark_as_read: false } },
     allowedTools: [

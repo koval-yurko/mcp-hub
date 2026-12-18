@@ -4,6 +4,9 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { spawn, execFile, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { hashKey } from "../src/config.ts";
 import { waitFor } from "./helpers.ts";
 
@@ -77,4 +80,15 @@ test("port already in use exits 1 with a listen error", async () => {
   assert.ok((second.out.stdout + second.out.stderr).includes("cannot listen on"));
   first.child.kill("SIGTERM");
   await first.exited;
+});
+
+test("PID_FILE gets the process id", async () => {
+  const pidFile = join(mkdtempSync(join(tmpdir(), "hub-pid-")), "hub.pid");
+  const { child, out, exited } = runMain({ PORT: String(await freePort()), MCP_HUB_API_KEYS: "", PID_FILE: pidFile });
+  await waitFor(() => out.stdout.includes("mcp-hub listening"), 10000);
+  await waitFor(() => { try { return readFileSync(pidFile, "utf8") !== ""; } catch { return false; } });
+  assert.equal(readFileSync(pidFile, "utf8"), String(child.pid));
+  child.kill("SIGTERM");
+  await exited;
+  assert.equal(existsSync(pidFile), false);
 });

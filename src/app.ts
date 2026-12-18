@@ -26,6 +26,16 @@ export function createApp(opts: { routes: Map<string, Route>; keys: ApiKey[]; lo
   return http.createServer(async (req, res) => {
     const pathname = new URL(req.url ?? "/", "http://x").pathname; // no query string: it could hold a key
     res.on("finish", () => console.error(`[http] ${req.method} ${pathname} ${res.statusCode}`));
+    if (pathname === "/healthz") {
+      if (req.method !== "GET") return json(res, 405, { error: "method not allowed" }, { allow: "GET" });
+      const servers: Record<string, { status: "ok" } | { status: "down"; reason: "starting" | "unavailable" }> = {};
+      for (const [n, r] of opts.routes) {
+        const st = r.upstream.state;
+        servers[n] = st === "up" ? { status: "ok" } : { status: "down", reason: st === "starting" ? "starting" : "unavailable" };
+      }
+      const ok = Object.values(servers).every((v) => v.status === "ok");
+      return json(res, ok ? 200 : 503, { status: ok ? "ok" : "down", servers });
+    }
     try {
       const name = PATH_RE.exec(pathname)?.[1];
       const route = name ? opts.routes.get(name) : undefined;

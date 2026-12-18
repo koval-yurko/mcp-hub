@@ -1,6 +1,7 @@
 import { parseApiKeys, validateServers, type ApiKey, type ServerConfig, type ServersConfig } from "./config.ts";
 import { Upstream } from "./upstream.ts";
 import { createApp, type Route } from "./app.ts";
+import { rmSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -46,9 +47,11 @@ server.on("error", async (err) => {
 server.listen(port, host, () => {
   const paths = [...routes.keys()].map((n) => `/${n}/mcp`).join(", ");
   console.log(`mcp-hub listening on http://${host}:${port} (paths: ${paths}; keys: ${keys.length}; config: ${relative(repoRoot, configPath) || configPath})`);
+  if (process.env.PID_FILE) writeFileSync(process.env.PID_FILE, String(process.pid)); // log rotation signals this pid
 });
 
 const shutdown = async () => {
+  if (process.env.PID_FILE) rmSync(process.env.PID_FILE, { force: true });
   server.closeAllConnections();
   await new Promise((r) => server.close(r));
   await Promise.all(upstreams.map((u) => u.stop()));

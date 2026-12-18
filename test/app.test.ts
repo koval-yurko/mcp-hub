@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { McpError, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { createApp, type Route } from "../src/app.ts";
 import type { CallLogEntry } from "../src/proxy.ts";
+import { hashKey } from "../src/config.ts";
 import { startTestHub, waitFor, text, TEST_ALLOWED } from "./helpers.ts";
 
 let hub: Awaited<ReturnType<typeof startTestHub>>;
@@ -192,3 +193,42 @@ test("tools/list is not logged", () =>
     await alpha.listTools();
     assert.equal(entries.length, 0);
   }));
+
+test("healthz: 200 ok when all servers are up, no key needed", async () => {
+  await waitFor(() => [...hub.upstreams.values()].every((u) => u.state === "up"));
+  const want = { status: "ok", servers: { alpha: { status: "ok" }, beta: { status: "ok" } } };
+  for (const headers of [{} as Record<string, string>, { Authorization: "Bearer wrong" }]) {
+    const res = await fetch(`${hub.baseUrl}/healthz`, { headers });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), want);
+  }
+});
+
+test("healthz: 503 down with reason while a server is down", async () => {
+  await waitFor(() => [...hub.upstreams.values()].every((u) => u.state === "up"));
+  const alpha = await connect("alpha");
+  await alpha.callTool({ name: "crash", arguments: {} }).catch(() => {});
+  let res = await fetch(`${hub.baseUrl}/healthz`);
+  for (let i = 0; i < 200 && res.status === 200; i++) {
+    await new Promise((r) => setTimeout(r, 5));
+    res = await fetch(`${hub.baseUrl}/healthz`);
+  }
+  assert.equal(res.status, 503);
+  const body = (await res.json()) as { status: string; servers: Record<string, { status: string; reason?: string }> };
+  assert.equal(body.status, "down");
+  assert.equal(body.servers.alpha.status, "down");
+  assert.match(body.servers.alpha.reason!, /^(starting|unavailable)$/);
+  assert.equal(body.servers.beta.status, "ok");
+  await waitFor(() => hub.upstreams.get("alpha")!.state === "up");
+});
+
+test("healthz: only the exact path and GET", async () => {
+  await waitFor(() => [...hub.upstreams.values()].every((u) => u.state === "up"));
+  assert.equal((await fetch(`${hub.baseUrl}/healthz?x=1`)).status, 200);
+  assert.equal((await fetch(`${hub.baseUrl}/healthz/`)).status, 404);
+  assert.equal((await fetch(`${hub.baseUrl}/HEALTHZ`)).status, 404);
+  assert.equal((await fetch(`${hub.baseUrl}/healthz`, { method: "POST" })).status, 405);
+  const body = await (await fetch(`${hub.baseUrl}/healthz`)).text();
+  assert.ok(!body.includes(hub.keys.all) && !body.includes(hashKey(hub.keys.all)));
+  for (const k of Object.keys(JSON.parse(body))) assert.ok(["status", "servers"].includes(k));
+});

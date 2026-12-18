@@ -143,9 +143,9 @@ Requirements:
 - **EM-1.** Set `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` and `MCP_EMAIL_SERVER_ACCOUNT_ALLOWED_MUTATIONS` to an empty value in `fixedEnv` (the per-account value overrides the global one) in `servers.config.ts`. In version 1.20.4, an unset variable means all mutations (`draft, organize, delete, send, append`). Only a set, empty value means none. A blocked mutation returns `Mutation class '<grant>' is not allowed for this account`.
 - **EM-2.** The app allowlist has 6 tools: `list_available_accounts`, `list_mailboxes`, `list_email_tags`, `list_emails_metadata`, `get_emails_content` and `get_attachment_content`. The builder took the list from the pinned version and checked each tool in the code. **[Builder]**
 - **EM-3.** Reading a message must not mark it as read. Version 1.20.4 fetches bodies with `BODY.PEEK[]`. The app also forces `mark_as_read: false` on `get_emails_content`. This matters because the mailbox is the owner's real mailbox.
-- **EM-4.** Attachments are read only through `get_attachment_content`. No attachment is written to the Mac's disk. `download_attachment` is blocked. **[Owner]**
+- **EM-4.** Attachments are read only through `get_attachment_content`. No attachment is written to the Mac's disk. `download_attachment` is blocked. The mail metadata cache (`db.sqlite3`) lives in the OS temp folder, next to the email server config. The OS empties that folder at each reboot, so the cache is gone after each reboot. **[Owner]**
 
-  The email server still writes 2 other files. An unfiltered `list_emails_metadata` call builds a SQLite metadata index (subject and sender per message) at `~/mcp-hub-data/mcp-email-server/db.sqlite3`. A `get_emails_content` result larger than 8 MB goes to `$TMPDIR/mcp-email-server-results-*` until the child exits. `db.sqlite3` is a mail metadata cache and is safe to delete. M5 decides cleanup and backup.
+  The email server still writes 2 other files. An unfiltered `list_emails_metadata` call builds a SQLite metadata index (subject and sender per message) in the OS temp folder: `/tmp/mcp-hub/mcp-email-server/` under the service, the per-user `$TMPDIR` when run from a terminal. A `get_emails_content` result larger than 8 MB goes to `$TMPDIR/mcp-email-server-results-*` until the child exits. `db.sqlite3` is a mail metadata cache. macOS empties the temp folder at boot.
 
 Acceptance (M3):
 
@@ -190,7 +190,8 @@ Acceptance (M4): from Claude, read 1 member-only post in full, from the Mac's re
 | Start after restart | The app and `cloudflared` run as **LaunchDaemons** with a `UserName` key. They start at boot, before login, and launchd restarts them if they exit (`KeepAlive`). **[Call]** |
 | Sleep | No system sleep while on power (`pmset -c sleep 0`, or an equal setting). The display may sleep. **[Call]** |
 | Secrets | `.env` file, mode `600`, outside git. `.env.example` is committed. |
-| Logs | Files under `~/Library/Logs/mcp-hub/`, with rotation **[Builder]**. |
+| Logs | File `~/Library/Logs/mcp-hub/mcp-hub.log`. `newsyslog` rotates it at 5 MB and keeps 7 files. Rotation restarts the app, which takes a few seconds. **[Builder]** |
+| Node upgrade | The service plist stores the absolute path of `node`. After a Node upgrade, run `scripts/service.ts install` again. **[Builder]** |
 | Repo | Private for now **[Call]**. |
 
 **Known limit (FileVault).** If FileVault is on, the disk stays locked after a restart until a user logs in. The service cannot start before that. For a planned restart, use `sudo fdesetup authrestart`. After an unplanned restart (power cut, crash), the service is offline until the owner logs in. This PRD does not ask to turn FileVault off.
