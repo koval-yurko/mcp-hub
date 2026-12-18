@@ -6,7 +6,7 @@ Only the owner and the owner's agents use it.
 
 | Path | Server | Access |
 |---|---|---|
-| `/email/mcp` | `mcp-email-server` 1.20.4 (ukr.net mailbox) | read-only, 6 tools |
+| `/email/mcp` | `mcp-email-server` 1.20.4 (ukr.net mailbox), started by `scripts/mcp-email-server-auth-plain.py` | read-only, 6 tools |
 | `/medium/mcp` | `medium-reader-mcp` | planned (M4) |
 
 Production URL: `https://mcp.kovalchuk.win/<name>/mcp`.

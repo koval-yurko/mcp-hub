@@ -1,12 +1,14 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ServersConfig } from "./src/config.ts";
 
 export default {
   // mcp-email-server, read-only. Safety settings live here, not in .env (PRD 7.1).
   email: {
     command: "uvx",
-    args: ["mcp-email-server@1.20.4", "stdio"],
+    // The launcher makes IMAP use AUTHENTICATE PLAIN: ukr.net drops LOGIN (see the script).
+    args: ["--from", "mcp-email-server==1.20.4", "python", fileURLToPath(new URL("scripts/mcp-email-server-auth-plain.py", import.meta.url)), "stdio"],
     env: [
       "MCP_EMAIL_SERVER_ACCOUNT_NAME",
       "MCP_EMAIL_SERVER_FULL_NAME",

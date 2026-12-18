@@ -23,4 +23,23 @@ On a config error, the email server may log an env value (for example the addres
 
 ## Results
 
-Not run yet. Record date and pass/fail per step (never keys or mail content).
+Run on 2026-12-19 (never record keys or mail content here).
+
+| Step | Result |
+|---|---|
+| 1. Replace the M1 keys | pass (owner keys `claude-email` for `email`, `claude-medium` for `medium`; no `smoke-email`, the smoke test used `claude-email`) |
+| 2. Start the app | pass (`paths: /email/mcp; keys: 2`) |
+| 3. Outside check | pass (`401` with no key and with a wrong key) |
+| 4. Smoke test | pass (`email: ok (6 tools)`) |
+| 5. Claude connector | pass after Reconnect (the first attempt got `401`, then OAuth discovery `404`; after Reconnect `200`) |
+| 6. List and read unread mail | pass after the login fix below (message stays unread in the web UI) |
+| 7. Files on disk | pass (`~/mcp-hub-data/mcp-email-server/` does not exist; no cache was written) |
+| 8. Mark read, delete, send | pass (Claude refused; a `mark_as_read: true` attempt left the message unread) |
+| 9. Read an attachment | pass (`get_attachment_content` ok; read state unchanged; no file in `~/Downloads/mcp-email-server`) |
+| 10. Call log | pass (only `time, path, tool, key, ms, result`; results `ok`, plus 3 `error` from 60 s timeouts) |
+
+Issues found during the run:
+
+- **ukr.net dropped the IMAP `LOGIN` command** for the account after many logins in a short time. `AUTHENTICATE PLAIN` still worked. `mcp-email-server` 1.20.4 can only use `LOGIN` and logs in again on every tool call. Fix: `scripts/mcp-email-server-auth-plain.py` starts the server with a 1-line `AUTHENTICATE PLAIN` login. It refuses to start on other versions of `mcp-email-server` or `aioimaplib`.
+- **Some calls take 60 s and fail** with `provider request timed out` (3 of about 15 calls). A retry works in about 6 s. Every call opens a new IMAP connection, so ukr.net latency hits each call.
+- **4 `POST` requests from Claude got `400`.** Claude continued without problems. The cause is not known yet.

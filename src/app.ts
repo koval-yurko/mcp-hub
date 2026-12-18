@@ -24,8 +24,10 @@ const stdoutLog = (e: CallLogEntry): void => {
 export function createApp(opts: { routes: Map<string, Route>; keys: ApiKey[]; logCall?: (e: CallLogEntry) => void }): http.Server {
   const logCall = opts.logCall ?? stdoutLog;
   return http.createServer(async (req, res) => {
+    const pathname = new URL(req.url ?? "/", "http://x").pathname; // no query string: it could hold a key
+    res.on("finish", () => console.error(`[http] ${req.method} ${pathname} ${res.statusCode}`));
     try {
-      const name = PATH_RE.exec(new URL(req.url ?? "/", "http://x").pathname)?.[1];
+      const name = PATH_RE.exec(pathname)?.[1];
       const route = name ? opts.routes.get(name) : undefined;
       if (!name || !route) return json(res, 404, { error: "not found" });
 

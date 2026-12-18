@@ -132,7 +132,7 @@ Each requirement has an acceptance check. A check marked "test" needs an automat
 
 | Setting | Value |
 |---|---|
-| Server | `mcp-email-server`, run through `uv`, version pinned **[Brief]** |
+| Server | `mcp-email-server` 1.20.4, run through `uvx` and the launcher `scripts/mcp-email-server-auth-plain.py` (IMAP `AUTHENTICATE PLAIN` instead of `LOGIN`; ukr.net drops `LOGIN` after many logins) **[Brief]** |
 | IMAP | `imap.ukr.net:993`, SSL/TLS |
 | SMTP | Not configured in v1 |
 | Login | Full address and a ukr.net password for external apps, not the main password |
@@ -245,7 +245,7 @@ M2 result (email part, run 2026-12-18 with `node --env-file=.env scripts/email-c
 - The server lists 6 tools.
 - Unread count is 4 before and 4 after the read. The message is still unread.
 - The read returns 582 body characters.
-- The newest unread message has no attachment. The attachment read is checked in M3 runbook step 8.
+- The newest unread message has no attachment. The attachment read is checked in M3 runbook step 9.
 - A mutation call is blocked.
 - The server prints 0 warnings. The script exits with code 0 and leaves no email server process.
 
