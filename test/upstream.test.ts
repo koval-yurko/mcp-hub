@@ -90,7 +90,7 @@ test("listTools follows nextCursor", async () => {
   const u = make("alpha", withArgs("alpha", "--paged"));
   await waitFor(() => u.state === "up");
   assert.deepEqual((await u.listTools()).map((t) => t.name),
-    ["echo", "env_keys", "calls", "crash", "args", "write_thing"]);
+    ["echo", "env_keys", "calls", "crash", "args", "write_thing", "health"]);
 });
 
 test("paging stops after 20 pages", async () => {

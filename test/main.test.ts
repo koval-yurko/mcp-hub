@@ -92,3 +92,15 @@ test("PID_FILE gets the process id", async () => {
   await exited;
   assert.equal(existsSync(pidFile), false);
 });
+
+test("health check runs at startup; a missing child script does not stop the hub", async () => {
+  const port = await freePort();
+  const { child, out, exited } = runMain({ PORT: String(port), MCP_HUB_SERVERS_CONFIG: "test/fixtures/servers.health.config.ts" });
+  await waitFor(() => out.stderr.includes("[health] alpha: health failed (auth)"), 10000);
+  const body = await (await fetch(`http://127.0.0.1:${port}/healthz`)).json();
+  assert.deepEqual(body.servers.alpha, { status: "down", reason: "auth" });
+  assert.equal(body.servers.beta.status, "down");
+  assert.ok(!out.stderr.includes("user@example.com"));
+  child.kill("SIGTERM");
+  assert.equal(await exited, 0);
+});

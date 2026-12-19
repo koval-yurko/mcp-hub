@@ -1,4 +1,4 @@
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServersConfig } from "./src/config.ts";
@@ -38,5 +38,19 @@ export default {
       "get_attachment_content",
     ],
     stderrKeep: "WARNING|ERROR|CRITICAL",
+  },
+  // medium-reader-mcp, read-only, pinned build in vendor/ (npm run vendor:medium). PRD 7.2.
+  medium: {
+    command: process.execPath,
+    args: [fileURLToPath(new URL("vendor/medium-reader-mcp/dist/cli.js", import.meta.url))],
+    env: ["MEDIUM_SID", "MEDIUM_UID"],
+    fixedEnv: {
+      MEDIUM_READER_HOME: join(homedir(), "mcp-hub-data/medium-reader"),
+      MEDIUM_READER_RATE: "30/min",
+      MEDIUM_READER_CLASSIFIER: "off",
+    },
+    allowedTools: ["auth_status", "get_feed", "read_post", "get_recent_posts", "search_posts", "list_following", "list_reading_lists", "get_list", "get_reading_history"],
+    healthTool: "auth_status",
+    healthAuthError: "^Authentication required", // medium-reader-mcp prefixes AuthError results with this
   },
 } satisfies ServersConfig;

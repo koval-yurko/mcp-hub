@@ -8,7 +8,8 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "keys": "node src/keys.ts",
-    "smoke": "node scripts/smoke.ts"
+    "smoke": "node scripts/smoke.ts",
+    "vendor:medium": "bash scripts/vendor-medium.sh"
   },
   "dependencies": { "@modelcontextprotocol/sdk": "1.32.3" },
   "devDependencies": { "typescript": "^5.9.0", "@types/node": "^24" }

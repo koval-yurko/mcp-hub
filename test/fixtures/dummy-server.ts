@@ -12,6 +12,7 @@ const tools = [
   { name: "crash", description: "exit 1", inputSchema: obj },
   { name: "args", description: "arguments as JSON", inputSchema: obj },
   { name: "write_thing", description: "stand-in write tool", inputSchema: obj },
+  { name: "health", description: "health stand-in", inputSchema: obj },
 ];
 
 const server = new Server({ name, version: "0" }, { capabilities: { tools: {} } });
@@ -38,6 +39,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     case "crash": process.exit(1);
     case "args": return reply(JSON.stringify(req.params.arguments ?? {}));
     case "write_thing": return reply("written");
+    case "health":
+      if (process.argv.includes("--health-auth-fail")) return { ...reply("Authentication required: session rejected for user@example.com"), isError: true };
+      if (process.argv.includes("--health-error")) return { ...reply("Error: fetch failed"), isError: true };
+      return reply(JSON.stringify({ loggedIn: true, user: "user@example.com" }));
     default: return { ...reply(`unknown tool ${tool}`), isError: true };
   }
 });

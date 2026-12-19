@@ -38,3 +38,9 @@ test("validateServers does not require fixedEnv names in env and rejects a bad s
   assert.deepEqual(validateServers({ alpha: ok }, {}), []);
   assert.match(validateServers({ alpha: { ...ok, stderrKeep: "(" } }, {})[0], /stderrKeep/);
 });
+test("validateServers: healthAuthError must be a valid pattern and needs healthTool", () => {
+  const base = { command: "x", args: [], env: [], allowedTools: ["a"] };
+  assert.deepEqual(validateServers({ s: { ...base, healthTool: "a", healthAuthError: "^Auth" } }, {}), []);
+  assert.match(validateServers({ s: { ...base, healthTool: "a", healthAuthError: "(" } }, {}).join(), /healthAuthError is not a valid pattern/);
+  assert.match(validateServers({ s: { ...base, healthAuthError: "^Auth" } }, {}).join(), /healthAuthError needs healthTool/);
+});

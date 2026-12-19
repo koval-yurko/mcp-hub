@@ -2,6 +2,7 @@ import http from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { authenticate } from "./auth.ts";
 import type { ApiKey } from "./config.ts";
+import type { HealthReason } from "./health.ts";
 import { createProxyServer, type CallLogEntry } from "./proxy.ts";
 import type { Upstream } from "./upstream.ts";
 
@@ -9,6 +10,7 @@ export interface Route {
   upstream: Upstream;
   allowedTools: string[];
   forceArgs?: Record<string, Record<string, unknown>>;
+  health?: HealthReason | "starting";
 }
 
 const PATH_RE = /^\/([a-z0-9-]+)\/mcp$/;
@@ -28,10 +30,10 @@ export function createApp(opts: { routes: Map<string, Route>; keys: ApiKey[]; lo
     res.on("finish", () => console.error(`[http] ${req.method} ${pathname} ${res.statusCode}`));
     if (pathname === "/healthz") {
       if (req.method !== "GET") return json(res, 405, { error: "method not allowed" }, { allow: "GET" });
-      const servers: Record<string, { status: "ok" } | { status: "down"; reason: "starting" | "unavailable" }> = {};
+      const servers: Record<string, { status: "ok" } | { status: "down"; reason: "starting" | "unavailable" | HealthReason }> = {};
       for (const [n, r] of opts.routes) {
         const st = r.upstream.state;
-        servers[n] = st === "up" ? { status: "ok" } : { status: "down", reason: st === "starting" ? "starting" : "unavailable" };
+        servers[n] = st === "up" ? (r.health ? { status: "down", reason: r.health } : { status: "ok" }) : { status: "down", reason: st === "starting" ? "starting" : "unavailable" };
       }
       const ok = Object.values(servers).every((v) => v.status === "ok");
       return json(res, ok ? 200 : 503, { status: ok ? "ok" : "down", servers });

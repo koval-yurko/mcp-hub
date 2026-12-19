@@ -9,6 +9,8 @@ export interface ServerConfig {
   fixedEnv?: Record<string, string>;
   forceArgs?: Record<string, Record<string, unknown>>;
   stderrKeep?: string; // RegExp source
+  healthTool?: string;
+  healthAuthError?: string; // RegExp source, matched against the text of an isError result
 }
 export type ServersConfig = Record<string, ServerConfig>;
 export interface ApiKey {
@@ -54,6 +56,10 @@ export function validateServers(servers: ServersConfig, env: NodeJS.ProcessEnv):
     }
     if (s.stderrKeep !== undefined) {
       try { new RegExp(s.stderrKeep); } catch { problems.push(`server "${name}": stderrKeep is not a valid pattern`); }
+    }
+    if (s.healthAuthError !== undefined) {
+      if (!s.healthTool) problems.push(`server "${name}": healthAuthError needs healthTool`);
+      try { new RegExp(s.healthAuthError); } catch { problems.push(`server "${name}": healthAuthError is not a valid pattern`); }
     }
   }
   return problems;

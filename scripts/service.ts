@@ -9,7 +9,7 @@ const LABEL = "com.kovalchuk.mcp-hub";
 const PLIST = `/Library/LaunchDaemons/${LABEL}.plist`;
 const NEWSYSLOG = "/etc/newsyslog.d/mcp-hub.conf";
 const logDir = (o: ServiceOpts) => `${o.home}/Library/Logs/mcp-hub`;
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function plistXml(o: ServiceOpts): string {
   const log = `${logDir(o)}/mcp-hub.log`;

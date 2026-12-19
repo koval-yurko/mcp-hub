@@ -7,7 +7,7 @@ Only the owner and the owner's agents use it.
 | Path | Server | Access |
 |---|---|---|
 | `/email/mcp` | `mcp-email-server` 1.20.4 (ukr.net mailbox), started by `scripts/mcp-email-server-auth-plain.py` | read-only, 6 tools |
-| `/medium/mcp` | `medium-reader-mcp` | planned (M4) |
+| `/medium/mcp` | `medium-reader-mcp` (commit `e5141b7`, built in `vendor/`) | read-only, 9 tools |
 
 Production URL: `https://mcp.kovalchuk.win/<name>/mcp`.
 
@@ -30,13 +30,17 @@ Claude / agents --HTTPS--> Cloudflare --tunnel--> 127.0.0.1:8787 (mcp-hub) --std
 
 - macOS with Node.js 24 or newer.
 - `uv` (for `uvx`), to run the email server.
+- `git`, to build the Medium server.
 - `cloudflared`, already installed as a system service for the tunnel.
 
-Install the dependencies 1 time:
+Set up 1 time:
 
 ```bash
 npm install
+npm run vendor:medium
 ```
+
+`npm run vendor:medium` builds the pinned Medium server into `vendor/`. Run it again only when the pinned commit changes.
 
 ## Files you edit
 
@@ -60,7 +64,8 @@ A value in `.env` cannot change them.
    ```
 
 2. Fill in the email values. Use a ukr.net password for external apps, not your main password. `MCP_EMAIL_SERVER_FULL_NAME` must not be empty.
-3. Add API keys. See the next section.
+3. Fill in `MEDIUM_SID` and `MEDIUM_UID`. Copy them from a logged-in medium.com browser session. They last about 1 year.
+4. Add API keys. See the next section.
 
 Never paste `.env` content into a chat, an issue or a commit.
 
@@ -98,7 +103,7 @@ Then a leaked key opens only 1 path, and you can replace it without touching the
 # Claude, email connector: name "claude-email", path "email"
 npm run keys -- add claude-email email
 
-# later, when Medium exists (M4): name "claude-medium", path "medium"
+# Claude, Medium connector: name "claude-medium", path "medium"
 npm run keys -- add claude-medium medium
 
 # an agent that needs only Medium: name "digest-agent-medium", path "medium"
@@ -218,7 +223,13 @@ launchctl print system/com.kovalchuk.mcp-hub | head
 tail -f ~/Library/Logs/mcp-hub/mcp-hub.log
 ```
 
-Run `install` again after a Node upgrade. The service stores the path of `node`. The full check list is in `docs/runbooks/m5-operations.md`.
+Run `install` again after a Node upgrade. The service stores the path of `node`. The notification agent does the same: run `node scripts/notify.ts install` again. The full check list is in `docs/runbooks/m5-operations.md`.
+
+Restart the service with this command:
+
+```bash
+sudo launchctl kickstart -k system/com.kovalchuk.mcp-hub
+```
 
 ### Check from outside
 
@@ -254,9 +265,34 @@ The email server keeps a mail metadata cache (subjects and senders) in the OS te
 The cache is gone after a reboot. It is also safe to delete when the app is stopped.
 Attachments are never written to disk.
 
+The Medium server uses `~/mcp-hub-data/medium-reader/` (`MEDIUM_READER_HOME`). With cookies in the env, it normally writes nothing there.
+
+## Health checks and notifications
+
+- The app calls `auth_status` on the Medium server at start. The check runs again 6 hours after a pass, and 30 minutes after a failure.
+- `/healthz` shows `ok` or `down` for each server. A `down` server has 1 reason:
+  - `starting`: the server is starting, or its first health check has not finished.
+  - `unavailable`: the child is down or not built, for example `vendor/` is missing. Run `npm run vendor:medium`.
+  - `auth`: Medium rejected the cookies. Put new cookies in `.env` and restart.
+  - `check_failed`: the health check failed for another reason. It runs again after 30 minutes.
+- A new failure writes 1 line to the hub log, for example `[health] medium: auth_status failed (auth)`. The same failure again writes no line. A recovery writes `[health] medium: ok`.
+
+Install the notification agent. It shows a macOS notification 1 time for each new failure. It needs no `sudo`.
+
+```bash
+node scripts/notify.ts install
+node scripts/notify.ts uninstall
+```
+
+- The agent checks `/healthz` every 300 seconds.
+- Its log is `~/Library/Logs/mcp-hub/notify.log`.
+- The first notification can ask you to allow notifications for Script Editor. Allow them.
+- The agent stores the path of `node`. Run `install` again after a Node upgrade.
+- After you put new cookies in `.env`, restart the service.
+
 ## Add a server
 
-1. Add an entry to `servers.config.ts`: `command`, `args`, `env` (names of `.env` variables), `allowedTools`, and optional `fixedEnv`, `forceArgs` and `stderrKeep`.
+1. Add an entry to `servers.config.ts`: `command`, `args`, `env` (names of `.env` variables), `allowedTools`, and optional `fixedEnv`, `forceArgs`, `stderrKeep`, `healthTool` (a read-only tool that the app calls to check the server) and `healthAuthError` (a regex for the error text that means bad login).
 2. Add its secrets to `.env` and the variable names to `.env.example`.
 3. Add the new path to the keys that need it.
 4. Restart, then run the smoke test with the new path.
@@ -268,3 +304,4 @@ No proxy code changes are needed.
 - [docs/PRD.md](docs/PRD.md): requirements and decisions.
 - [docs/runbooks/m1-connection-proof.md](docs/runbooks/m1-connection-proof.md): tunnel and Claude connector setup (done).
 - [docs/runbooks/m3-email-path.md](docs/runbooks/m3-email-path.md): email path acceptance steps.
+- [docs/runbooks/m4-medium-path.md](docs/runbooks/m4-medium-path.md): Medium path, health check and notification acceptance steps.

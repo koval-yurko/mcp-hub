@@ -1,6 +1,7 @@
 import { parseApiKeys, validateServers, type ApiKey, type ServerConfig, type ServersConfig } from "./config.ts";
 import { Upstream } from "./upstream.ts";
 import { createApp, type Route } from "./app.ts";
+import { startHealthChecks } from "./health.ts";
 import { rmSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -31,11 +32,14 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) fail(["mcp-hub: invalid
 
 const upstreams: Upstream[] = [];
 const routes = new Map<string, Route>();
+const stopHealth: (() => void)[] = [];
 for (const [name, config] of Object.entries<ServerConfig>(servers)) {
   const upstream = new Upstream(name, config);
   upstream.start();
   upstreams.push(upstream);
-  routes.set(name, { upstream, allowedTools: config.allowedTools, forceArgs: config.forceArgs });
+  const route: Route = { upstream, allowedTools: config.allowedTools, forceArgs: config.forceArgs };
+  routes.set(name, route);
+  if (config.healthTool) stopHealth.push(startHealthChecks(name, route, { tool: config.healthTool, authError: config.healthAuthError }));
 }
 
 const server = createApp({ routes, keys });
@@ -54,6 +58,7 @@ const shutdown = async () => {
   if (process.env.PID_FILE) rmSync(process.env.PID_FILE, { force: true });
   server.closeAllConnections();
   await new Promise((r) => server.close(r));
+  for (const stop of stopHealth) stop();
   await Promise.all(upstreams.map((u) => u.stop()));
   process.exit(0);
 };

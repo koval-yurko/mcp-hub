@@ -109,6 +109,7 @@ medium: {
   env: ["MEDIUM_SID", "MEDIUM_UID"],          // names only; values come from .env
   allowedTools: ["auth_status", "get_feed", "read_post", "search_posts", ...],
   healthTool: "auth_status",                   // optional, see FR-7
+  healthAuthError: "^Authentication required", // result text that means reason `auth`
 }
 ```
 
@@ -124,7 +125,7 @@ Each requirement has an acceptance check. A check marked "test" needs an automat
 | FR-4 | The app enforces a tool allowlist for each server. `tools/list` hides tools not on the list. `tools/call` for such a tool returns an MCP error and does not reach the child. | Test: a call to a blocked tool returns an error, and the child gets no call. Manual (M3, M4): repeat on the real servers. |
 | FR-5 | Each child receives only the env vars named in its config entry, plus `PATH` and `HOME`. | Test: a dummy child that prints its env shows no other server's secrets. |
 | FR-6 | If a child crashes, the app restarts it with backoff. Other paths keep working. While the child is down, calls to its path return an MCP error. | Test: kill 1 dummy child. The other path keeps answering, and the killed one recovers. |
-| FR-7 | `GET /healthz` needs no key and reports only `ok` or `down` for each server, with a short reason code. It shows no secrets and no content. If a server has a `healthTool`, the app calls it every 6 hours **[Call]**. For Medium this is `auth_status`, which detects expired cookies. | Manual (M4): with a bad `MEDIUM_SID`, `/healthz` shows Medium as `down` with reason `auth`. |
+| FR-7 | `GET /healthz` needs no key and reports only `ok` or `down` for each server, with a short reason code. It shows no secrets and no content. If a server has a `healthTool`, the app calls it every 6 hours, and 30 minutes after a failure **[Call]**. For Medium this is `auth_status`, which detects expired cookies. The reason codes are `starting`, `unavailable`, `auth` and `check_failed`. | Manual (M4): with a bad `MEDIUM_SID`, `/healthz` shows Medium as `down` with reason `auth`. |
 | FR-8 | When a health check fails, the app writes 1 warning line to the log. A small LaunchAgent runs after the owner logs in, reads `/healthz` and shows a macOS notification 1 time for each new failure. A LaunchDaemon cannot show notifications, so this part is a LaunchAgent. **[Call]** | Manual (M4): the notification appears 1 time. |
 | FR-9 | Adding a stdio MCP server needs only a config entry, its secrets in `.env`, and an app restart. No new proxy code. | Manual (M6): add a third server this way. |
 
@@ -165,6 +166,7 @@ Acceptance (M3):
 Notes from the M2 check on 2026-12-18:
 
 - Medium's Cloudflare blocks generic HTTP clients from the Mac (`curl` and Python got `403`). This server passes, because it uses HTTP/1.1 and a browser User-Agent. Do not replace its HTTP client.
+- `MEDIUM_READER_HOME`, `MEDIUM_READER_RATE=30/min` and `MEDIUM_READER_CLASSIFIER=off` are fixed in `servers.config.ts`. A value in `.env` cannot change them.
 - The server also lists `rate_headings` and `interests_evidence`. They are not on the allowlist, so the app blocks them.
 - `package.json` asks for Node 26 or newer. Node 24 ran it without errors. Install with `npm ci --ignore-scripts`.
 
