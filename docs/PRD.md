@@ -241,7 +241,7 @@ Steps marked (owner) need the owner's accounts or `sudo`. The builder writes a s
 | M3 | Email path | Section 7.1 acceptance passes. |
 | M4 | Medium path | Section 7.2 acceptance, FR-7 and FR-8 pass. |
 | M5 | Operations | LaunchDaemons, sleep setting (owner), logs, `/healthz` and the section 9 restart check pass. |
-| M6 | Extension test | FR-9 passes with a third server. The builder picks the server. |
+| M6 | Extension test | FR-9 passes with a third server. The builder picks the server. Server: `mcp-server-time` 2026.12.18 at `/time/mcp`. |
 
 M2 result (email part, run 2026-12-18 with `node --env-file=.env scripts/email-check.ts`, owner approved):
 
@@ -308,7 +308,7 @@ M2 result (email part, run 2026-12-18 with `node --env-file=.env scripts/email-c
 - Log rotation method.
 - Backoff values for child restart.
 - Test framework.
-- The third server for M6.
+- The third server for M6: `mcp-server-time` (decided 2026-12-19).
 
 ## 18. References
 

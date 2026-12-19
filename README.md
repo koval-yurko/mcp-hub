@@ -8,6 +8,7 @@ Only the owner and the owner's agents use it.
 |---|---|---|
 | `/email/mcp` | `mcp-email-server` 1.20.4 (ukr.net mailbox), started by `scripts/mcp-email-server-auth-plain.py` | read-only, 6 tools |
 | `/medium/mcp` | `medium-reader-mcp` (commit `e5141b7`, built in `vendor/`) | read-only, 9 tools |
+| `/time/mcp` | `mcp-server-time` 2026.12.18 (official reference server) | read-only, 2 tools; added by config only (M6) |
 
 Production URL: `https://mcp.kovalchuk.win/<name>/mcp`.
 
@@ -297,6 +298,8 @@ node scripts/notify.ts uninstall
 3. Add the new path to the keys that need it.
 4. Restart, then run the smoke test with the new path.
 
+The `time` entry in `servers.config.ts` is the smallest example: no secrets, 4 fields.
+
 No proxy code changes are needed.
 
 ## More documents
@@ -305,3 +308,4 @@ No proxy code changes are needed.
 - [docs/runbooks/m1-connection-proof.md](docs/runbooks/m1-connection-proof.md): tunnel and Claude connector setup (done).
 - [docs/runbooks/m3-email-path.md](docs/runbooks/m3-email-path.md): email path acceptance steps.
 - [docs/runbooks/m4-medium-path.md](docs/runbooks/m4-medium-path.md): Medium path, health check and notification acceptance steps.
+- [docs/runbooks/m6-extension-test.md](docs/runbooks/m6-extension-test.md): third server added by config only (FR-9).

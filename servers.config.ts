@@ -53,4 +53,11 @@ export default {
     healthTool: "auth_status",
     healthAuthError: "^Authentication required", // medium-reader-mcp prefixes AuthError results with this
   },
+  // mcp-server-time (official MCP reference server), added by config only to prove FR-9 (PRD M6).
+  time: {
+    command: "uvx",
+    args: ["mcp-server-time==2026.12.18", "--local-timezone", "Europe/Kyiv"],
+    env: [],
+    allowedTools: ["get_current_time", "convert_time"], // get_time_ago stays blocked: proves FR-4 on a config-only server
+  },
 } satisfies ServersConfig;
