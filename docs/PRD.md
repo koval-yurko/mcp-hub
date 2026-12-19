@@ -2,7 +2,7 @@
 
 > Version: 1.0 (draft for owner approval). Date: 2026-12-18.
 > Source: [PROJECT_BRIEF.md](./PROJECT_BRIEF.md) (GitHub issue koval-yurko/mcp-hub#1).
-> Status: design agreed with the owner, not built yet.
+> Status: v1 built and in use since 2026-12-19. See "v1 status" at the end of section 12.
 
 Labels in this document:
 
@@ -251,6 +251,26 @@ M2 result (email part, run 2026-12-18 with `node --env-file=.env scripts/email-c
 - The newest unread message has no attachment. The attachment read is checked in M3 runbook step 9.
 - A mutation call is blocked.
 - The server prints 0 warnings. The script exits with code 0 and leaves no email server process.
+
+### v1 status (2026-12-19)
+
+All 6 milestones are built and pushed. The service runs as a LaunchDaemon and serves 3 paths: `/email/mcp`, `/medium/mcp` and `/time/mcp`.
+
+| # | Result | Open live check |
+|---|---|---|
+| M1 | done | none |
+| M2 | done | none |
+| M3 | done | none |
+| M4 | done | steps 11 to 14 (bad `MEDIUM_SID` gives `auth` and 1 notification) |
+| M5 | done | steps 9 to 10 (restart with `fdesetup authrestart`) |
+| M6 | done | steps 7 to 8 (live call to the blocked `get_time_ago`) |
+
+The owner chose to skip the 3 open live checks. Automated tests cover the behavior of the M4 and M6 checks. Success criterion 7 in section 13 (back after a restart without a login) is not proven yet. Each runbook in `docs/runbooks/` says how to run its open check.
+
+Known issues:
+
+- About 1 of 5 email calls takes 60 s and fails with a provider timeout. A retry works. `mcp-email-server` opens a new IMAP connection for every call.
+- Claude sometimes gets an HTTP `400` from the hub. Claude continues without problems. The cause is not known yet.
 
 ## 13. Success criteria for v1
 

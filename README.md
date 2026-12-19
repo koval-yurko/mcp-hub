@@ -14,6 +14,8 @@ Production URL: `https://mcp.kovalchuk.win/<name>/mcp`.
 
 Read [docs/PRD.md](docs/PRD.md) for the requirements and the decisions.
 
+**Status (2026-12-19):** v1 is built and runs as a service. All 6 milestones are done. 3 optional live checks are still open: the M4 bad-cookie test, the M5 restart test and the M6 blocked-tool call. See "v1 status" in PRD section 12.
+
 ## How it works
 
 ```
